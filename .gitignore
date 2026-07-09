@@ -1,0 +1,19 @@
+# Keep your secrets safe — .env is NEVER committed!
+.env
+
+# Python junk folders
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Mock mode downloads (if Drive mock stores files locally)
+mock_data/downloads/
+
+# IDE / OS trash
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.swo

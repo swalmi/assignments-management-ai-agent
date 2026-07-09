@@ -1,0 +1,93 @@
+# ============================================================
+# DOCKER COMPOSE — The One Command to Rule Them All 🎬
+# ============================================================
+# Just type: docker compose up --build
+#
+# This starts:
+#   postgres       → the database (students, assignments, submissions)
+#   database_mcp   → MCP server that talks to Postgres
+#   drive_mcp      → MCP server that scans Google Drive (or uses mock mode)
+#   telegram_mcp   → MCP server that sends Telegram messages (or logs them)
+#   host           → the AI brain that connects everything + talks to OpenRouter
+
+services:
+
+  # --- Postgres Database ---
+  postgres:
+    image: postgres:16
+    container_name: assignment_db
+    environment:
+      POSTGRES_DB: assignments_db
+      POSTGRES_USER: assignment_user
+      POSTGRES_PASSWORD: assignment_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      # These SQL files run automatically on first startup (creates tables + demo data)
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
+      # Keep data alive between restarts
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U assignment_user -d assignments_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Database MCP Server (port 8001) ---
+  database_mcp:
+    build:
+      context: ./database_mcp
+      dockerfile: Dockerfile
+    container_name: database_mcp
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # --- Drive MCP Server (port 8002) ---
+  drive_mcp:
+    build:
+      context: ./drive_mcp
+      dockerfile: Dockerfile
+    container_name: drive_mcp
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+
+  # --- Telegram MCP Server (port 8003) ---
+  telegram_mcp:
+    build:
+      context: ./telegram_mcp
+      dockerfile: Dockerfile
+    container_name: telegram_mcp
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+
+  # --- Host: The AI Brain 🧠 ---
+  # This connects to all 3 MCP servers and talks to OpenRouter.
+  host:
+    build:
+      context: ./host
+      dockerfile: Dockerfile
+    container_name: host
+    env_file:
+      - .env
+    depends_on:
+      - database_mcp
+      - drive_mcp
+      - telegram_mcp
+    # Interactive mode: lets you type questions into the CLI
+    stdin_open: true
+    tty: true
+    # Default command runs the interactive CLI
+    command: ["python", "-m", "host.cli"]
+
+volumes:
+  pgdata:
